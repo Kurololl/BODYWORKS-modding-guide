@@ -1,11 +1,9 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1"><style>:root{color-scheme:light}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>BODYWORKS Map Editor</title>
-<meta name="claude:search" content="A map editor for the BODYWORKS physics sandbox. Set the room size with its floor, walls and ceiling, draw rectangular blocks with styles, cut rooms into buildings floor by floor and pin anchor points, then save the map as JSON for the game. Dark editor with a tiled wall background, like a level editor.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
@@ -320,7 +318,11 @@ input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px;margin:0}
   function undo() { if (history.length < 2) return; future.push(history.pop()); restore(history[history.length - 1]); setStatus("Undo"); }
   function redo() { if (!future.length) return; const s = future.pop(); history.push(s); restore(s); setStatus("Redo"); }
 
-  function keep() { try { window.claude?.hot?.snapshot(() => ({ data, styles, view })); } catch (e) { } }
+  let keepTimer = 0;
+  function keep() {
+    clearTimeout(keepTimer);
+    keepTimer = setTimeout(() => { try { localStorage.setItem("bw-map-editor", JSON.stringify({ data, styles, view })); } catch (e) { } }, 300);
+  }
 
   function W() { return canvas.width / dpr; }
   function H() { return canvas.height / dpr; }
@@ -1095,18 +1097,17 @@ input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px;margin:0}
 
   function safeName(n) { return (n || "map").replace(/[\\/:*?"<>|]+/g, "_").trim().slice(0, 60) || "map"; }
 
-  async function saveMap() {
+  function saveMap() {
     const name = safeName(data.name) + ".json";
-    try {
-      const d = window.claude && window.claude.use ? await window.claude.use("downloads") : null;
-      if (!d) throw { code: "unavailable" };
-      await d.save({ filename: name, data: new Blob([exportJson()], { type: "application/json" }) });
-      setStatus("Saved " + name + ". Put it into the Maps folder and import it on Game Map.", "good");
-    } catch (e) {
-      const c = e && e.code;
-      if (c === "declined") setStatus("Saving was cancelled.");
-      else setStatus("Saving is not available here" + (c ? " (" + c + ")" : "") + ". Use Copy JSON and paste it into " + name + ".", "bad");
-    }
+    const url = URL.createObjectURL(new Blob([exportJson()], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    setStatus("Saved " + name + ". Put it into the Maps folder and import it on Game Map.", "good");
   }
 
   document.getElementById("b-save").addEventListener("click", saveMap);
@@ -1170,13 +1171,13 @@ input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px;margin:0}
     document.getElementById("t-snap").classList.toggle("on", snap);
     resize();
     if (saved && saved.view) { view = saved.view; redraw(); } else fit();
-    setStatus(saved && saved.data ? "Your map was kept." : "Room 300 × 100 from Game Map. Draw blocks with B, then Save JSON.");
+    setStatus(saved && saved.data ? "Your last map was restored from this browser." : "Room 300 × 100 from Game Map. Draw blocks with B, then Save JSON.");
   }
 
-  if (window.claude?.hot?.ready) window.claude.hot.ready(d => start(d)); else start(window.claude?.hot?.data ?? null);
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem("bw-map-editor") || "null"); } catch (e) { }
+  start(saved);
 }
 </script>
 </body>
 </html>
-
-</body></html>
